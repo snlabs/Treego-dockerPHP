@@ -1,4 +1,4 @@
-FROM php:8.2-fpm-alpine
+FROM php:8.4-fpm-alpine
 
 # Install dependencies
 RUN apk --no-cache add curl git wget bash dpkg
@@ -6,9 +6,11 @@ RUN apk --no-cache add curl git wget bash dpkg
 # Add PHP extensions
 ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 RUN chmod +x /usr/local/bin/install-php-extensions && \
-  install-php-extensions iconv zip intl opcache zip soap gd apcu redis pdo pdo_mysql pdo_pgsql xdebug 
+  install-php-extensions iconv zip intl opcache zip soap gd apcu redis pdo pdo_mysql pdo_pgsql 
   
-RUN docker-php-ext-enable xdebug
+# Install Xdebug
+#RUN pecl install xdebug && docker-php-ext-enable xdebug
+
 
 # Composer
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/bin/ --filename=composer
@@ -28,14 +30,6 @@ RUN apk --no-cache add ffmpeg
 
 # Xdebug (disabled by default, but installed if required)
 ADD php.ini /usr/local/etc/php/conf.d/
-
-# Set up Xdebug configuration
-RUN echo "zend_extension=$(find /usr/local/lib/php/extensions/ -name xdebug.so)" > /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.mode=debug" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.start_with_request=yes" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.client_host=host.docker.internal" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.client_port=9003" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.idekey=VSCODE" >> /usr/local/etc/php/conf.d/xdebug.ini
 
 
 WORKDIR /var/www
