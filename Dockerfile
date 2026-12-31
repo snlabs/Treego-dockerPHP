@@ -1,41 +1,96 @@
-FROM php:8.2-fpm-alpine
+FROM php:8.4-fpm-alpine
 
-# Install dependencies
-RUN apk --no-cache add curl git wget bash dpkg
+ENV COMPOSER_CACHE_DIR=/tmp/composer/cache
 
-# Add PHP extensions
+# Installer les dépendances système
+RUN apk update && apk add --no-cache \
+  bash \
+  curl \
+  git \
+  wget \
+  unzip \
+  freetype-dev \
+  libjpeg-turbo-dev \
+  libpng-dev \
+  libwebp-dev \
+  libzip-dev \
+  icu-dev \
+  libxml2-dev \
+  libxslt-dev \
+  bzip2-dev \
+  imap-dev \
+  openssl-dev \
+  openldap-dev \
+  gmp-dev \
+  postgresql-dev \
+  ffmpeg \
+  tzdata
+
+# Installer les extensions PHP
 ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/bin/
 RUN chmod +x /usr/local/bin/install-php-extensions && \
-  install-php-extensions iconv zip intl opcache zip soap gd apcu redis pdo pdo_mysql pdo_pgsql xdebug 
-  
-RUN docker-php-ext-enable xdebug
+  install-php-extensions --cleanup \
+  bcmath \
+  bz2 \
+  calendar \
+  exif \
+  gd \
+  gettext \
+  gmp \
+  iconv \
+  imap \
+  intl \
+  ldap \
+  mysqli \
+  opcache \
+  pcntl \
+  pdo_mysql \
+  pdo_pgsql \
+  pdo_sqlite \
+  pgsql \
+  redis \
+  soap \
+  sockets \
+  xsl \
+  zip \
+  @composer
 
-# Composer
-RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/bin/ --filename=composer
+# Installer Symfony CLI directement depuis GitHub
+RUN ARCH=$(uname -m) && \
+  case "$ARCH" in \
+  x86_64) ARCH="amd64" ;; \
+  aarch64) ARCH="arm64" ;; \
+  armv7l) ARCH="arm" ;; \
+  *) echo "Architecture non supportée: $ARCH" && exit 1 ;; \
+  esac && \
+  wget -q "https://github.com/symfony-cli/symfony-cli/releases/latest/download/symfony-cli_linux_${ARCH}.tar.gz" -O symfony-cli.tar.gz && \
+  tar -xzf symfony-cli.tar.gz -C /usr/local/bin/ && \
+  rm symfony-cli.tar.gz && \
+  chmod +x /usr/local/bin/symfony
 
-# Symfony tool
-RUN apk add --no-cache bash && \
-  curl -1sLf 'https://dl.cloudsmith.io/public/symfony/stable/setup.alpine.sh' | bash && \
-  apk add symfony-cli
+# Alternative avec curl
+# RUN curl -sS https://get.symfony.com/cli/installer | bash && mv /root/.symfony5/bin/symfony /usr/local/bin/symfony
 
-# Security checker tool
-ENV PHP_SECURITY_CHECHER_VERSION=2.0.6
-RUN curl -L https://github.com/fabpot/local-php-security-checker/releases/download/v${PHP_SECURITY_CHECHER_VERSION}/local-php-security-checker_${PHP_SECURITY_CHECHER_VERSION}_linux_$(dpkg --print-architecture) --output /usr/local/bin/local-php-security-checker && \
+# Installer le security checker
+RUN ARCH=$(uname -m) && \
+  case "$ARCH" in \
+  x86_64) ARCH="amd64" ;; \
+  aarch64) ARCH="arm64" ;; \
+  esac && \
+  wget -q "https://github.com/fabpot/local-php-security-checker/releases/latest/download/local-php-security-checker_linux_${ARCH}" \
+  -O /usr/local/bin/local-php-security-checker && \
   chmod +x /usr/local/bin/local-php-security-checker
 
-# Pour la récupération des durées des vidéos
-RUN apk --no-cache add ffmpeg
+# Nettoyer le cache
+RUN rm -rf /var/cache/apk/* /tmp/* \
+  && mkdir -p /tmp/composer/cache \
+  && chmod -R 777 /tmp/composer
 
-# Xdebug (disabled by default, but installed if required)
-ADD php.ini /usr/local/etc/php/conf.d/
-
-# Set up Xdebug configuration
-RUN echo "zend_extension=$(find /usr/local/lib/php/extensions/ -name xdebug.so)" > /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.mode=debug" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.start_with_request=yes" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.client_host=host.docker.internal" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.client_port=9003" >> /usr/local/etc/php/conf.d/xdebug.ini \
-    && echo "xdebug.idekey=VSCODE" >> /usr/local/etc/php/conf.d/xdebug.ini
-
+RUN composer self-update
 
 WORKDIR /var/www
+
+# Vérifier l'installation
+RUN symfony version && \
+  composer --version && \
+  php --version
